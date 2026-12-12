@@ -1,4 +1,6 @@
 enum I18nKey {
+	flagshipShipFlight = "flagshipShipFlight",
+	flagshipShipTravel = "flagshipShipTravel",
 	flagshipShipArticles = "flagshipShipArticles",
 	flagshipShipArchiveLink = "flagshipShipArchiveLink",
 	flagshipShipAbout = "flagshipShipAbout",

@@ -5,6 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { applyContractCamera,captureView,restoreView,resizeContractCamera,presentationPoints } from '../src/contract-camera.mjs';
 import { frameSize,presentationHeight } from '../src/projection.mjs';
 import { parseGlbJson } from '../src/asset-contract.mjs';
+import { moveCameraByKey } from '../src/camera-navigation.mjs';
+import { orbitCamera } from '../src/orbit-camera.mjs';
 import { docs,contract,readAsset } from './fixtures/release-source.mjs';
 
 // Reconstruct the pinned GLB's actual node transforms and POSITION bounds.
@@ -28,6 +30,55 @@ const exterior=new THREE.Group();for(const index of glb.scenes[glb.scene||0].nod
 const points=presentationPoints(exterior),cameras=docs.cameras;
 function projected(camera){camera.updateMatrixWorld(true);const b=new THREE.Box3();for(const p of points)b.expandByPoint(new THREE.Vector3().fromArray(p).project(camera));return b;}
 function state(camera,controls){camera.updateMatrixWorld(true);return {camera:captureView(camera,controls),world:camera.matrixWorld.toArray(),projection:camera.projectionMatrix.toArray()};}
+
+test('inspection opens level with the complete exterior, then keeps scale and target fixed during turns',()=>{
+  for(const aspect of [390/524,1440/900,844/226]){
+    const controls=new OrbitControls(new THREE.PerspectiveCamera());
+    const camera=orbitCamera(controls.object,controls);
+    resizeContractCamera(camera,aspect);
+    const original=state(camera,controls),box=projected(camera);
+    assert.equal(original.camera.projection,'ORTHO');
+    assert.equal(original.camera.presentation.kind,'ship-inspection');
+    assert.ok(controls.enablePan && controls.enableZoom && controls.enableRotate);
+    for(const a of ['x','y','z'])assert.ok(box.min[a]>=-1 && box.max[a]<=1);
+    const port=new THREE.Vector3(-2,0,0).project(camera),stern=new THREE.Vector3(2,0,0).project(camera);
+    assert.ok(Math.abs(port.y-stern.y)<1e-9 && port.x<stern.x);
+    for(const yaw of [-1.4,-.8,0,.57,1.4,2,Math.PI]){
+      for(const pitch of [-1.2,-.35,0,.42,1.3]){
+        camera.position.setFromSphericalCoords(12,Math.PI/2-pitch,yaw).add(controls.target);
+        controls.update();
+        resizeContractCamera(camera,aspect);
+        const moved=state(camera,controls);
+        assert.deepEqual(moved.projection,original.projection);
+        assert.deepEqual(moved.camera.target,original.camera.target);
+        assert.equal(camera.zoom,1);
+      }
+    }
+  }
+});
+
+test('inspection saves zoom and pan through archive, respects zoom limits, and resets both',()=>{
+  const controls=new OrbitControls(new THREE.PerspectiveCamera());
+  let camera=orbitCamera(controls.object,controls);
+  resizeContractCamera(camera,1.6);
+  const start=state(camera,controls);
+  for(let i=0;i<40;i++)moveCameraByKey(camera,controls,'+');
+  assert.equal(camera.zoom,4);
+  for(let i=0;i<40;i++)moveCameraByKey(camera,controls,'-');
+  assert.equal(camera.zoom,.55);
+  const pan=new THREE.Vector3(.7,-.33,.1);
+  camera.position.add(pan);controls.target.add(pan);
+  moveCameraByKey(camera,controls,'ArrowUp');
+  const moved=state(camera,controls);
+  camera=applyContractCamera(camera,controls,'archive-cutaway',cameras,1.6);
+  assert.equal(controls.enablePan,false);
+  camera=restoreView(camera,controls,moved.camera,1.6);
+  assert.deepEqual(state(camera,controls),moved);
+  assert.equal(controls.enablePan,true);
+  camera=orbitCamera(camera,controls);
+  resizeContractCamera(camera,1.6);
+  assert.deepEqual(state(camera,controls),start);
+});
 
 test('reference frames ignore all page insets and retain the original 8:5 rectangle',()=>{
   for(const [w,h]of [[390,844],[844,390],[1440,900]])assert.deepEqual(frameSize(w,h,true,1.6,{top:132,bottom:240}),frameSize(w,h,true,1.6));

@@ -43,6 +43,7 @@ export function cutawayOpen(state) {
 }
 export function renderScale(width, height, deviceRatio, quality) {
   const pixels = quality === 'light' ? 800000 : 1600000;
-  const ceiling = quality === 'light' ? 1 : 1.5;
+  // Spend the same pixel budget on fine edges when the CSS viewport is small.
+  const ceiling = quality === 'light' ? 1.75 : 2;
   return Math.max(.1, Math.min(deviceRatio, ceiling, Math.sqrt(pixels / Math.max(1, width * height))));
 }

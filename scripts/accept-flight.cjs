@@ -1,0 +1,185 @@
+// Run from the repository root with a complete dist, or with --live after release.
+'use strict'
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const {spawn} = require('node:child_process')
+const {once} = require('node:events')
+const {chromium} = require('../blog/node_modules/@playwright/test')
+const {site} = require('../site.json')
+const [dist, option] = process.argv.slice(2)
+if (!/^dist-[a-z0-9_-]+$/.test(dist) || (option && option !== '--live')) throw Error('Expected dist-NAME [--live]')
+const live = option === '--live'
+const base = live ? site.url : 'http://127.0.0.1:48644'
+const out = path.join('evidence', (live ? 'live-' : '') + dist + '-flight')
+const results = []
+
+async function exercise(browser, width, height) {
+  const touch = width < 500
+  const context = await browser.newContext({viewport:{width,height}, isMobile:touch, hasTouch:touch,
+    locale:'zh-CN', reducedMotion:'reduce'})
+  const page = await context.newPage()
+  const errors = [], requests = []
+  const get = selector => page.locator(selector).first()
+  const click = selector => get(selector)[touch ? 'tap' : 'click']()
+  const shot = name => page.screenshot({path:path.join(out,width+'-'+name+'.png')})
+  const waitMode = mode => get('body[data-mode="'+mode+'"]').waitFor()
+  const checkWidth = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1))
+  page.setDefaultTimeout(20000)
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('console', msg => { if (msg.type()==='error' && /WebGL|Shader Error/i.test(msg.text())) errors.push(msg.text()) })
+  page.on('response', r => { if(r.status() >= 400) errors.push(r.status()+' '+r.url()) })
+  page.on('request', r => requests.push(new URL(r.url()).pathname))
+  try {
+    await page.goto(base+'/')
+    await get('#flight').waitFor()
+    assert.equal(await get('#flight').getAttribute('href'), '/flight/')
+    assert.equal(await get('.site-nav [data-copy=ShipTravel]').getAttribute('href'),'/travel/zhuji-pearls/')
+    assert.ok(!requests.some(p => /flight|\.bin$|\.glb$|contract-viewer/.test(p)))
+    await checkWidth()
+    await shot('home')
+    await click('#flight')
+    await page.waitForURL(base+'/flight/')
+    await get('body[data-state=ready]').waitFor({timeout:75000})
+    assert.equal(requests.filter(p => /flight\.[a-f0-9]+\.bin$/.test(p)).length,1)
+    assert.ok(!requests.some(p=>p.endsWith('.glb') || p.endsWith('atom.xml') || p.includes('/travel/')))
+    assert.equal(await get('.legal-footer').locator('a[href*="beian."]').count(),2)
+    await checkWidth()
+    await shot('ready')
+    await click('#go')
+    await waitMode('auto')
+    await click('#manual')
+    await waitMode('free')
+    if (touch) {
+      const b = await get('#fast').boundingBox()
+      const cdp = await context.newCDPSession(page)
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]})
+      await page.waitForFunction(()=>parseInt(document.getElementById('velocity').textContent)>0)
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    } else {
+      await page.keyboard.down('w')
+      await page.waitForFunction(()=>parseInt(document.getElementById('velocity').textContent)>0)
+      await page.keyboard.up('w')
+      await page.keyboard.press('r')
+    }
+    await shot('manual')
+    await click('#map')
+    await click('#nodes button:nth-child(3)')
+    await shot('map')
+    await click('#leap')
+    await waitMode('orbit')
+    await get('#jumpVeil').waitFor({state:'hidden'})
+    assert.match(await get('#circleReadout').innerText(), /霜岚/)
+    await click('#go')
+    await page.waitForFunction(()=>document.getElementById('go').textContent.includes('继续环绕'))
+    await shot('orbit')
+    await click('#rooms')
+    await get('#roomlinks a').waitFor()
+    const dial = await get('#circleReadout').textContent()
+    await shot('cabins')
+    await click('#roomlinks a:first-child')
+    await click('#readingBody .entryLink')
+    await get('#readingBody article time').waitFor()
+    assert.ok((await get('#readingBody article p').innerText()).length>0)
+    await shot('article')
+    await click('#readingBody article a[href$="/blog/about/"]')
+    await get('#readingBody article h1').waitFor()
+    assert.match(await get('#readingBody article').innerText(),/关于本站/)
+    await click('#returnShip')
+    await get('#reader').waitFor({state:'hidden'})
+    await click('#roomlinks a:nth-child(2)')
+    await get('#readingBody article h1').waitFor()
+    await page.goBack()
+    await get('#reader').waitFor({state:'hidden'})
+    await click('#roomlinks a:nth-child(3)')
+    const frame = page.frameLocator('#readingBody iframe')
+    await frame.locator('#tab-surface').click()
+    await frame.locator('#panel-surface .photo-open').first().click()
+    await frame.locator('#photo-viewer[open]').waitFor()
+    await page.keyboard.press('Escape')
+    await frame.locator('#photo-viewer').waitFor({state:'hidden'})
+    assert.ok(await get('#reader').isVisible())
+    await shot('journal')
+    await page.keyboard.press('Escape')
+    await get('#reader').waitFor({state:'hidden'})
+    await click('#rooms')
+    await get('#cockpit #go').waitFor()
+    assert.equal(await get('#circleReadout').textContent(),dial)
+    assert.match(await get('#go').innerText(), /继续环绕/)
+    await click('#map')
+    await click('#nodes button:nth-child(2)')
+    await click('#navigate')
+    await waitMode('free')
+    assert.match(await get('#worldName').innerText(), /手动领航/)
+    if (!touch) {
+      await page.keyboard.press('p')
+      await get('#photo[open]').waitFor()
+      assert.ok(await get('#still').evaluate(img=>img.src.startsWith('data:image/jpeg')))
+      await page.keyboard.press('Escape')
+    }
+    await click('a.brand')
+    await page.waitForURL(base+'/')
+    await click('#read-articles')
+    await page.waitForURL(base+'/blog/')
+    await get('a[href*="/blog/posts/"]:visible').waitFor()
+    await checkWidth()
+    await shot('blog')
+    for (const dest of ['/flight/','/travel/zhuji-pearls/']) {
+      assert.ok(await page.locator('a[href="'+dest+'"][data-no-swup]').count()>0, dest)
+    }
+    await click('a[href*="/blog/posts/"]:visible')
+    await page.waitForURL('**/blog/posts/**')
+    await get('.markdown-content[data-pagefind-body]:visible').waitFor()
+    if (!touch) {
+      await click('a[href="/travel/zhuji-pearls/"]:visible')
+      await click('.hero .eyebrow a[href="/"]')
+      await page.waitForURL(base+'/')
+    }
+    assert.deepEqual(errors,[])
+    console.log(width, 'home, flight, map, touch/keyboard, cabins, resume, blog navigation passed')
+    results.push({width,height,requests,errors})
+  } catch (e) {
+    await shot('failure').catch(()=>{})
+    console.error(width, page.url(), errors, (await page.locator('body').innerText()).slice(0,500))
+    throw e
+  } finally { await context.close() }
+}
+
+async function fallback(browser) {
+  const page=await browser.newPage()
+  await page.route('**/assets/orbit/flight.*.bin',r=>r.abort())
+  await page.goto(base+'/flight/')
+  await page.locator('body[data-state=error] #fallback section').waitFor()
+  await page.screenshot({path:path.join(out,'model-fallback.png')})
+  await page.locator('#fallback a[href="/blog/"]').click()
+  await page.waitForURL(base+'/blog/')
+  await page.close()
+  const plain=await browser.newPage({javaScriptEnabled:false})
+  await plain.goto(base+'/')
+  await plain.locator('#read-articles').waitFor()
+  assert.ok(await plain.locator('#flight').isHidden())
+  await plain.goto(base+'/flight/')
+  await plain.locator('#loader a[href="/blog/"]:visible').first().waitFor()
+  await plain.close()
+  console.log('offline model and script-free reading passed')
+}
+
+async function run() {
+  fs.mkdirSync(out,{recursive:true})
+  let browser, server
+  try {
+    if(!live) {
+      server=spawn('python',['-X','utf8','-u','scripts/serve-preview.py',dist,'--port','48644'],{stdio:['ignore','pipe','ignore'],windowsHide:true})
+      await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>{throw Error('Preview startup failed')})])
+    }
+    browser=await chromium.launch({channel:'chrome',headless:true,args:live?[]:['--enable-unsafe-swiftshader']})
+    await exercise(browser,1360,840)
+    await exercise(browser,390,844)
+    if(!live)await fallback(browser)
+    fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({passed:true,base,results},null,2))
+  } finally {
+    await browser?.close()
+    server?.kill()
+  }
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

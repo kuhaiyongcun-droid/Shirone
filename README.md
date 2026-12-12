@@ -2,7 +2,13 @@
 
 kuhai 的个人网站源码：主舰提供按需开启的三维入口，档案室连接独立构建的 Shirone 博客。站点配置位于 `site.json`，公开站点为 [kuhaiyongcun.com](https://kuhaiyongcun.com)。GitHub 分支内容与线上部署版本分别管理，推送本分支不会自动更新网站。
 
-从 `main` 构建整站。首页按屏幕比例选择蓝色轨道横版或竖版海报。首次开启三维时并行加载 P26–P27 主舰和档案室，页面显示总进度。进入档案室和返回主舰复用已加载的场景。P30 的预览资源仍单独维护。
+从 `main` 构建整站。首页按屏幕比例选择晨曦 V8 横版或竖版海报。读者可以直接[阅读文章](https://kuhaiyongcun.com/blog/)、查看主舰，或进入[自由航行](https://kuhaiyongcun.com/flight/)。首页不预载三维模型。首次查看主舰时并行加载 P26–P27 主舰和档案室，进出档案室复用同一场景。
+
+## 自由航行与舱室
+
+`ship/src/flight/` 以 `preview/free-flight-v3` 的 `77b6a055` 为基础，保留自动领航、手动驾驶、星图跃迁、环绕和拍照。航行界面使用中文。进入舱室会暂停航行，关闭后可以继续原来的航程。
+
+档案室按需读取 `/blog/atom.xml` 中的近期公开文章，关于页读取 `/blog/about/`，旅行手记打开 `/travel/zhuji-pearls/`。这些内容随整站发布一起更新。查看全部文章可前往博客。模型加载失败或脚本被禁用时，仍可通过普通链接阅读。
 
 ## 旅行专题与备案
 
@@ -38,7 +44,7 @@ kuhai 的个人网站源码：主舰提供按需开启的三维入口，档案�
 
 ## 本地使用
 
-需要 Python 3.12 或更新版本、Node.js 22.12 或更新版本，以及与各自锁文件匹配的 pnpm 依赖。博客声明 pnpm 11.28.2，主舰声明 pnpm 11.25.0。当前修复工作使用已有 Node.js 24.22.1、pnpm 11.25.0；版本差异应保留在核验记录中。此仓库不包含 Node/Python 运行时或 `node_modules`，也没有替用户执行安装。
+需要 Python 3.12 或更新版本、Node.js 22.12 或更新版本，以及与各自锁文件匹配的 pnpm 依赖。博客声明 pnpm 11.28.2，主舰声明 pnpm 11.25.0。本次整合使用已有 Node.js 24.22.3、pnpm 11.25.0，版本差异会写入核验记录。此仓库不包含 Node/Python 运行时或 `node_modules`。
 
 源码克隆后仍需安装锁定依赖，并通过 PATH、环境变量或本机配置提供实际工具链；仓库根目录不是可直接部署的静态目录。先运行 `python scripts/runtime_paths.py` 检查已有工具。需要指定本机路径时，根据 `toolchain-local.example.json` 建立被 Git 忽略的 `toolchain-local.json`，其中只保存工具路径。
 
@@ -76,9 +82,22 @@ python scripts/release.py --version my-release-01 --mode shared
 
 若有旧站的本地组装记录及目录，可用 `--previous-assembly evidence/原组装记录.json` 保留已验证的旧版哈希资源。Pagefind 搜索分片可能含有原文，默认不保留。确认旧索引内容仍能公开后，可额外指定 `--retain-previous-search`，让已打开的旧页面继续使用原索引。搜索入口和新页面始终使用新构建。
 
+## 整站验收
+
+在仓库根目录执行以下命令。最后一项使用博客锁定的 Playwright 和本机 Chrome，自动启动本地静态预览，检查桌面、模拟触屏、舱室内容、加载失败和无脚本阅读。将 `dist-my-release-01` 替换为实际组装目录。
+
+```text
+python -X utf8 -B -m unittest discover -s scripts/tests
+python -X utf8 -B scripts/test-runtime-paths.py
+node --test "ship/tests/*.test.mjs"
+node scripts/accept-flight.cjs dist-my-release-01
+```
+
+主舰加载和相机可另用 `scripts/accept-unified-3d.cjs` 验收，传入 `--dist=dist-my-release-01`、`--output=evidence/3d-my-release-01`、`--chromium=本机浏览器路径` 和 `--playwright=blog/node_modules/@playwright/test`。上线后在航行验收命令末尾加 `--live` 即可检查 `site.json` 中的域名。
+
 ## 三维资源范围
 
-当前网页资源固定在 P26–P27，模型源母版标识为 `dd35a7b43c94ba22a03aa0f27e0b88de549cce594971829c9e0e6913e04d0339`。入口默认展示静态海报，用户开启三维后才加载相应资源。
+主舰基础模型为 P26–P27，模型源母版标识为 `dd35a7b43c94ba22a03aa0f27e0b88de549cce594971829c9e0e6913e04d0339`。`ship/src/orbit/` 保存两种三维模式共用的 V7 装甲、表面纹理、环境遮蔽数据和晨曦视觉资源。构建时 `ship/src/flight/pack.mjs` 将舰体和装甲合成带内容哈希的 gzip 数据文件。进入航行时只下载航行所需的模型，浏览器通过 `DecompressionStream` 解压。
 
 `ship/public-p26p27-final-20261022-r1/` 保存网页所需 GLB、相机、灯光、参考图片和校验证据。RESERVED 区域保持封闭，其余规划舱室尚未装舰；当前室内浏览是有限机位和受约束的相机操作，不是全舰自由行走系统。
 

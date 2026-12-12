@@ -54,5 +54,6 @@ test('viewer filters its valid initial exterior view before event registration a
   assert.ok(init<source.indexOf('observer.observe(viewport)'));
   assert.ok(init<source.indexOf("controls.addEventListener('change',request)"));
   assert.ok(init<source.indexOf('const assets=await loadSceneAssets('));
-  assert.match(source,/function applyLighting\(schedule=true\)\{[^\n]+lights\.setState\([^\n]+if\(schedule\)request\(\);\}/);
+  const lighting=source.slice(source.indexOf('function applyLighting('), source.indexOf('function fit('));
+  assert.match(lighting,/function applyLighting\(schedule=true\)\{.*lights\.setState\(.*if\(schedule\)request\(\);\s*\}/s);
 });

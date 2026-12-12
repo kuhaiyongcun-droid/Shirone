@@ -420,9 +420,12 @@ def main():
         report["travel"] = assemble_travel(output, config)
         report["blog_sitemap_check"] = verify_blog_sitemaps(output)
         root_index_entries = "".join(f"<sitemap><loc>{escape(url)}</loc></sitemap>" for url in [ORIGIN + "/sitemap.xml", *report["blog_sitemap_check"]["leaf_sitemaps"]])
+        public_routes = ["/", "/flight/", "/travel/zhuji-pearls/"]
+        urls = "".join(f"<url><loc>{ORIGIN}{route}</loc></url>" for route in public_routes
+                       if (output / route.lstrip("/") / "index.html").is_file())
         generated = {
             "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {ORIGIN}/sitemap-index.xml\nSitemap: {ORIGIN}/blog/sitemap-index.xml\n",
-            "sitemap.xml": f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="{SITEMAP_NS}"><url><loc>{ORIGIN}/</loc></url></urlset>\n',
+            "sitemap.xml": f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="{SITEMAP_NS}">{urls}</urlset>\n',
             "sitemap-index.xml": f'<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="{SITEMAP_NS}">{root_index_entries}</sitemapindex>\n',
         }
         for filename, content in generated.items():
@@ -430,7 +433,7 @@ def main():
         report["generated"] = [{"path": name, "bytes": (output / name).stat().st_size, "sha256": sha256(output / name)} for name in ("404.html", *generated)]
         report["root_404_matches_blog_404"] = sha256(output / "404.html") == sha256(output / "blog/404.html")
         checker = RELEASE / "deployment/preflight.py"
-        run = subprocess.run([sys.executable, "-B", str(checker), str(output)], capture_output=True, text=True, encoding="utf-8", cwd=RELEASE, timeout=180)
+        run = subprocess.run([sys.executable, "-X", "utf8", "-B", str(checker), str(output)], capture_output=True, text=True, encoding="utf-8", cwd=RELEASE, timeout=180)
         write_new_text(preflight_path, run.stdout)
         report["preflight"] = {"path": preflight_path.relative_to(RELEASE).as_posix(), "exit_code": run.returncode, "sha256": sha256(preflight_path), "checker_sha256": sha256(checker), "stderr": run.stderr}
         if run.returncode != 0:

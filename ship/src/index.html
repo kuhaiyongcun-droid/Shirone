@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#070b0f">
+  <meta name="theme-color" content="#040a12">
   <meta name="description" content="{{SITE_DESCRIPTION}}">
   <meta name="author" content="{{AUTHOR}}">
   <meta property="og:type" content="website">
@@ -18,23 +18,39 @@
 </head>
 <body data-room="ship" data-interactive="false" data-orbit-hero="{{ORBIT_ACTIVE}}">
   <main id="experience" aria-labelledby="room-title">
-    <picture>
-      <source id="portrait-poster" media="{{PORTRAIT_MEDIA}}" srcset="{{PORTRAIT_URL}}" width="900" height="1900">
-      <img id="poster" class="poster" src="{{POSTER_URL}}" width="1600" height="900" fetchpriority="high" alt="{{POSTER_ALT}}">
+    <div class="planet" style="--sky: url('{{PLANET_URL}}')" aria-hidden="true"></div>
+    <picture id="poster-plane">
+      <source id="portrait" media="(max-aspect-ratio: 1/1)" srcset="{{PORTRAIT_URL}}">
+      <img id="poster" class="poster" src="{{POSTER_URL}}" width="2400" height="1312" fetchpriority="high" alt="{{POSTER_ALT}}">
     </picture>
     <div id="viewport" tabindex="-1" role="region" aria-label="{{Title}}" aria-describedby="keyboard-help"></div>
     <div class="vignette" aria-hidden="true"></div>
     <header class="masthead">
-      <a class="identity" href="/" id="home" aria-label="{{SITE_TITLE}}"><span class="mark" aria-hidden="true">k.</span><span>{{AUTHOR}}</span></a>
+      <a class="identity" href="/" id="home" aria-label="{{SITE_TITLE}}">
+        <svg class="mark" viewBox="0 0 42 42" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="21" cy="21" r="13"/>
+          <path d="M8 22C-9 42 14 33 25 26S50 4 32 11" stroke-linecap="round"/>
+          <path d="M29 3l1.4 4.6L35 9l-4.6 1.4L29 15l-1.4-4.6L23 9l4.6-1.4Z" fill="currentColor" stroke="none"/>
+        </svg><span>{{AUTHOR}}</span>
+      </a>
       <nav class="site-nav" aria-label="{{ShipSiteNavigation}}">
         <a href="/blog/" data-copy="ShipArticles">{{ShipArticles}}</a>
         <a href="/blog/archive/" data-copy="ShipArchiveLink">{{ShipArchiveLink}}</a>
+        <a href="/travel/zhuji-pearls/" data-copy="ShipTravel">{{ShipTravel}}</a>
         <a href="/blog/about/" data-copy="ShipAbout">{{ShipAbout}}</a>
       </nav>
       <div class="header-actions">
         <button id="language" type="button" aria-label="{{Language}}" hidden>EN</button>
-        <button id="recommend-view" type="button" hidden>推荐视角</button>
-        <button id="settings-toggle" type="button" aria-expanded="false" aria-controls="settings" aria-label="{{Settings}}" hidden><span data-copy="Settings">{{Settings}}</span></button>
+        <button id="recommend-view" type="button" aria-label="{{Reset}}" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>
+        </button>
+        <button id="settings-toggle" type="button" aria-expanded="false" aria-controls="settings" aria-label="{{Settings}}" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+        </button>
+        <button id="disable-3d" type="button" aria-label="{{ShipDisable3D}}" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+          <span data-copy="ShipDisable3D">{{ShipDisable3D}}</span>
+        </button>
       </div>
     </header>
     <section id="settings" class="settings" aria-label="{{Settings}}" hidden>
@@ -56,21 +72,43 @@
     </section>
     <button id="hotspot" type="button" aria-label="{{Select}}" aria-expanded="false" hidden><span class="beacon" aria-hidden="true"></span><span class="hotspot-label" data-copy="Archive">{{Archive}}</span></button>
     <section class="footer">
-      <div class="intro"><p class="eyebrow" id="eyebrow">KUHAI · LOGBOOK</p><h1 id="room-title" tabindex="-1">{{SITE_TITLE}}</h1><p id="description" data-copy="Subtitle">{{Subtitle}}</p></div>
+      <div class="intro">
+        <p class="eyebrow" id="eyebrow">BLUE ORBIT</p>
+        <h1 id="room-title" tabindex="-1">{{SITE_TITLE}}</h1>
+        <p id="description" data-copy="Subtitle">{{Subtitle}}</p>
+        <p id="hint" hidden></p>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div class="progress" aria-hidden="true" hidden></div>
+      </div>
       <div class="journey">
         <div class="journey-actions">
-          <a class="entry primary-entry" href="/blog/" id="read-articles"><span data-copy="ShipArticles">{{ShipArticles}}</span><span aria-hidden="true">↗</span></a>
-          <button id="enable-3d" class="entry" type="button" data-copy="ShipEnable3D" hidden>{{ShipEnable3D}}</button>
+          <div id="zoom-controls" hidden>
+            <button id="zoom-out" type="button" aria-label="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <span id="zoom-value">100%</span>
+            <button id="zoom-in" type="button" aria-label="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+          </div>
+          <a class="entry primary-entry" href="/blog/" id="read-articles"><span data-copy="ShipArticles">{{ShipArticles}}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg>
+          </a>
+          <button id="enable-3d" class="entry" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10"/></svg>
+            <span data-copy="ShipEnable3D">{{ShipEnable3D}}</span>
+          </button>
+          <a class="entry" href="/flight/" id="flight" hreflang="zh-CN" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-8 18-2-8-8-2Zm8 2L21 3"/></svg>
+            <span data-copy="ShipFlight">{{ShipFlight}}</span>
+          </a>
+          <button id="cancel-load" class="entry" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+            <span data-copy="ShipCancelLoading">{{ShipCancelLoading}}</span>
+          </button>
           <button id="enter" class="entry" type="button" hidden><span data-copy="Archive">{{Archive}}</span><span aria-hidden="true">↗</span></button>
           <button id="back" class="entry" type="button" hidden><span aria-hidden="true">↙</span><span data-copy="Back">{{Back}}</span></button>
-          <button id="disable-3d" type="button" data-copy="ShipDisable3D" hidden>{{ShipDisable3D}}</button>
         </div>
-        <p id="hint" data-copy="ShipStaticHint">{{ShipStaticHint}}</p>
+        <noscript><p class="no-script" data-copy="ShipNoScript">{{ShipNoScript}}</p></noscript>
       </div>
     </section>
-    <p id="status" role="status" aria-live="polite"></p>
     <p id="reference-note" data-copy="ReferenceImage">{{ReferenceImage}}</p>
-    <noscript><p class="no-script" data-copy="ShipNoScript">{{ShipNoScript}}</p></noscript>
   </main>
   <footer class="legal-footer">{{FOOTER_HTML}}</footer>
   <script type="module" src="{{APP_JS}}"></script>

@@ -34,6 +34,9 @@
 /dist*/
 /delivery-packages/
 /developer-packages/
+# Local render studies superseded by the two dawn-v8 posters.
+/ship/src/orbit/armor-v7-tall.webp
+/ship/src/orbit/armor-v7-wide.webp
 /evidence/*
 !/evidence/Yozai-OFL-source.json
 *.blend

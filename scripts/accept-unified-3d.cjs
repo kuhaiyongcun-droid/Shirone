@@ -1,16 +1,18 @@
-// Real Firefox / localhost stream acceptance. No live-server or physical-phone claim.
-// node accept-unified-3d.cjs --dist=... --output=... --firefox=... --playwright=... [--case=desktop|http|decoder|mobile]
+// Localhost stream acceptance with a Playwright Firefox build or installed Chromium.
+// node accept-unified-3d.cjs --dist=... --output=... --chromium=... --playwright=... [--case=desktop|http|decoder|mobile]
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const args = {};
 for (const value of process.argv.slice(2)) {
-  const m = /^--(dist|output|firefox|playwright|case)=(.+)$/.exec(value);
-  if (!m || args[m[1]]) throw Error('Expected unique --dist, --output, --firefox, --playwright and optional --case');
+  const m = /^--(dist|output|firefox|chromium|playwright|case)=(.+)$/.exec(value);
+  if (!m || args[m[1]]) throw Error('Unexpected or repeated argument');
   args[m[1]] = m[2];
 }
-for (const key of ['dist', 'output', 'firefox', 'playwright']) if (!args[key]) throw Error(`Missing --${key}`);
+for (const key of ['dist', 'output', 'playwright']) if (!args[key]) throw Error(`Missing --${key}`);
+if (!!args.firefox === !!args.chromium) throw Error('Provide either --firefox or --chromium');
+const engine = args.firefox ? 'firefox' : 'chromium';
 const requestedCase = args.case || 'all', caseNames = ['desktop', 'http', 'decoder', 'mobile'];
 if (requestedCase !== 'all' && !caseNames.includes(requestedCase)) throw Error('Invalid --case');
 const selectedCases = requestedCase === 'all' ? caseNames : [requestedCase];
@@ -30,12 +32,12 @@ for (const [key, asset] of Object.entries(contract.assets)) {
     dracoPrimitiveCount: (json.meshes || []).flatMap(mesh => mesh.primitives || []).filter(primitive => primitive.extensions?.KHR_draco_mesh_compression).length };
 }
 fs.mkdirSync(path.dirname(output), { recursive: true }); fs.mkdirSync(output);
-const { firefox } = require(path.resolve(args.playwright));
+const driver = require(path.resolve(args.playwright))[engine];
 const report = { schema: 'unified-scene-browser-acceptance-v1', started: new Date().toISOString(), dist,
-  scope: 'Assembled local distribution with real streamed GLB responses and existing Firefox headless. Not a public deployment, physical mobile device, or native Codex browser acceptance.',
-  engine: path.resolve(args.firefox), selectedCases, ratePerModelBytesPerSecond: rate, totalBytes,
+  scope: `Assembled local distribution, streamed GLB responses and headless ${engine}. Mobile viewports are simulated.`,
+  engine: path.resolve(args[engine]), selectedCases, ratePerModelBytesPerSecond: rate, totalBytes,
   modelPins: contract.assets, assetInspection, source: contract.source_scene,
-  memoryLimit: 'renderer.info.memory counts GPU resources; it is not VRAM bytes. Firefox does not provide performance.memory; process-wide OS memory and GPU-byte profiling are not measured.',
+  memoryLimit: 'renderer.info.memory counts GPU resources. Process-wide memory and GPU byte totals are not measured.',
   requests: [], responses: [], failures: [], serverRequests: [], console: [], pageErrors: [], workers: [], stages: [], cases: [], assertions: [], timelines: {}, lifecycle: {},
 };
 let policy = { mode: 'fast', scenario: 'startup' }, browser, server, base;
@@ -181,7 +183,8 @@ async function stopAndAssert(page, name, rows = [], touch = false) {
   // The real settings panel overlays the journey controls. Close it through
   // its normal control before interacting with the page underneath it.
   if (await page.locator('#settings').isVisible()) await page.locator('#settings-close')[touch ? 'tap' : 'click']();
-  await page.locator('#disable-3d')[touch ? 'tap' : 'click']();
+  const stop = (await state(page)).ready === 'loading' ? '#cancel-load' : '#disable-3d';
+  await page.locator(stop)[touch ? 'tap' : 'click']();
   await page.waitForFunction(() => document.body.dataset.ready === 'static' && document.querySelectorAll('#viewport canvas').length === 0);
   await until(() => rows.every(row => row.closed)); await delay(300);
   const value = await stage(page, name);
@@ -210,7 +213,9 @@ async function runCase(name, body) {
     server.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     base = 'http://127.0.0.1:' + server.address().port; report.base = base;
-    browser = await firefox.launch({ headless: true, executablePath: path.resolve(args.firefox) }); report.browserVersion = browser.version();
+    browser = await driver.launch({ headless: true, executablePath: report.engine,
+      args: args.chromium ? ['--enable-unsafe-swiftshader'] : [] });
+    report.browserVersion = browser.version();
     await runCase('desktop', async () => {
       policy = { mode: 'slow', scenario: 'desktop-unified-slow' };
       const { context, page } = await fresh('desktop');
@@ -238,6 +243,27 @@ async function runCase(name, body) {
         check('total-progress-monotonic-and-constant-size', progressing.length > 20 && progressing.every((item, i) => item.loadProgress.scope === 'scene' && item.loadProgress.total === totalBytes && (!i || item.loadProgress.loaded >= progressing[i - 1].loadProgress.loaded)), progressing.map(item => ({ at: item.at, ready: item.ready, progress: item.loadProgress })));
         check('timeline-has-no-premature-interactive', telemetry.filter(item => item.ready === 'interactive').every(item => item.sceneAssetsReady && item.interiorLoaded));
         const beforeSwitches = modelCount();
+        if (complete.snapshot.framingProfile === 'ship-inspection') {
+          check('inspection-hides-home-art', !complete.posterVisible && !await page.locator('.planet').isVisible());
+          const box = await page.locator('#viewport canvas').boundingBox();
+          await page.mouse.move(box.x + box.width * .52, box.y + box.height * .5);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width * .42, box.y + box.height * .43, {steps: 5});
+          await page.mouse.up();
+          const turn = await state(page);
+          check('inspection-rotation-preserves-lens', turn.snapshot.camera.projection === 'ORTHO' &&
+            matrixEqual(complete.snapshot.cameraProjectionMatrix, turn.snapshot.cameraProjectionMatrix) &&
+            matrixEqual(complete.snapshot.camera.target, turn.snapshot.camera.target) &&
+            !matrixEqual(complete.snapshot.cameraWorldMatrix, turn.snapshot.cameraWorldMatrix));
+          await enter(page);
+          await page.locator('#back').click();
+          const restored = await state(page);
+          check('inspection-returns-to-turn', matrixEqual(turn.snapshot.cameraWorldMatrix, restored.snapshot.cameraWorldMatrix));
+          // The inspection button enters directly. The locator still has its own hover preview.
+          await page.locator('#settings-toggle').click();
+          await page.locator('#review-view').selectOption('archive-locator');
+          await page.locator('#settings-close').click();
+        }
         await page.locator('#enter').click(); // Locate and select the archive; no file request.
         await page.keyboard.press('Escape');
         await page.locator('#hotspot').waitFor({ state: 'visible' });
@@ -289,7 +315,7 @@ async function runCase(name, body) {
     await runCase('http', async () => {
       policy = { mode: 'archive-error', scenario: 'archive-503' }; const { context, page } = await fresh('http');
       try {
-        await page.locator('#enable-3d').click(); await page.locator('#disable-3d').focus();
+        await page.locator('#enable-3d').click(); await page.locator('#cancel-load').focus();
         await page.waitForFunction(() => document.body.dataset.ready === 'fallback');
         await until(() => modelRows('archive-503').length === 2 && modelRows('archive-503').every(row => row.closed)); await delay(200);
         const failed = await stage(page, 'archive-503-whole-scene-fallback');
@@ -351,7 +377,7 @@ async function runCase(name, body) {
         }
         check('mobile-switches-make-no-glb-requests', modelCount() === count, { before: count, after: modelCount() });
         const stopped = await stopAndAssert(page, 'mobile-scene-released', [], true);
-        check('mobile-controls-trusted-touch-events', ['enable-3d', 'disable-3d', 'enter', 'back'].every(id => stopped.pointerEvents.some(event => event.target === id && event.pointerType === 'touch' && event.isTrusted)), stopped.pointerEvents);
+        check('mobile-controls-trusted-touch-events', ['enable-3d', 'cancel-load', 'disable-3d', 'enter', 'back'].every(id => stopped.pointerEvents.some(event => event.target === id && event.pointerType === 'touch' && event.isTrusted)), stopped.pointerEvents);
       } finally { await captureTelemetry(page, 'mobile'); await context.close(); }
     });
     check('no-uncaught-browser-errors', report.pageErrors.length === 0, report.pageErrors);

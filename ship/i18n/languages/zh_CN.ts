@@ -2,6 +2,8 @@ import Key from "../i18nKey-runtime.mjs";
 import type { Translation } from "../translation.ts";
 
 export const zh_CN: Translation = {
+	[Key.flagshipShipFlight]: "自由航行",
+	[Key.flagshipShipTravel]: "旅行手记",
 	[Key.flagshipShipArticles]: "Read articles",
 	[Key.flagshipShipArchiveLink]: "Article archive",
 	[Key.flagshipShipAbout]: "About kuhai",

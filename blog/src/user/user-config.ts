@@ -409,6 +409,20 @@ const navBar: NavBarConfigOverride = {
 			preset: "Archive",
 		},
 		{
+			name: "航行",
+			url: "/flight/",
+			fullReload: true,
+			icon: "material-symbols:explore-rounded",
+			pageKey: "flight",
+		},
+		{
+			name: "旅行",
+			url: "/travel/zhuji-pearls/",
+			fullReload: true,
+			icon: "material-symbols:map-outline-rounded",
+			pageKey: "travel",
+		},
+		{
 			preset: "Categories",
 		},
 		{

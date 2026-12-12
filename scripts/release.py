@@ -282,6 +282,9 @@ def hashed_asset(name):
         return False
     if re.search(r"\.[0-9a-f]{8,64}\.(?:" + ASSET_SUFFIXES + r")$", name, re.I):
         return True
+    # The blog font subsetter uses a bare 16-digit hash as the filename.
+    if re.fullmatch(r"blog/_astro/fonts/[0-9a-f]{16}\.woff2", name):
+        return True
     if re.fullmatch(r"(?:blog/)?_astro/[^/]+\.[A-Za-z0-9_-]{8,}\.(?:" + ASSET_SUFFIXES + r")", name):
         return True
     return bool(re.fullmatch(r"chunks/[^/]+-[A-Z0-9]{8}\.(?:js|css)(?:\.LEGAL\.txt)?", name))

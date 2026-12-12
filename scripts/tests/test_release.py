@@ -128,6 +128,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(lock.exists(), "Must not erase a replacement owner")
 
     def test_hash_asset_selection_excludes_old_documents_and_workers(self):
+        self.assertTrue(release.hashed_asset("blog/_astro/fonts/2f0984c10bafb5f9.woff2"))
+        self.assertFalse(release.hashed_asset("blog/_astro/fonts/current.woff2"))
+        self.assertFalse(release.hashed_asset("blog/_astro/fonts/2f0984c10bafb5f9.html"))
         for name in ["blog/_astro/page.Abc_def123.js", "assets/font.12345678.woff2", "chunks/chunk-WBPJ3QFW.js", "chunks/viewer-IDBVFMMX.js.LEGAL.txt"]:
             self.assertTrue(release.hashed_asset(name), name)
         for name in ["index.html", "blog/post/index.html", "assets/state.12345678.json", "app.js", "sw.12345678.js", "blog/service-worker.12345678.js", ".env"]:

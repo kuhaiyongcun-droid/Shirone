@@ -11,6 +11,17 @@ const allLights=lighting=>lighting.root.children.filter(child=>child.isLight);
 const sourceLights=lighting=>allLights(lighting).filter(light=>!light.name.startsWith('web-visual-'));
 const addedLights=lighting=>allLights(lighting).filter(light=>light.name.startsWith('web-visual-'));
 
+test('the blue orbit reuses existing lamps and returns their exact recipe when leaving the view',()=>{
+  const lights=createContractLighting(new THREE.Scene(),'standard',recipe,selected);
+  const state={scope:'exterior',mode:'space',view:'whole-ship'};
+  const values=()=>allLights(lights).map(l=>[l.position.toArray(),l.color.toArray(),l.intensity,l.visible,l.castShadow]);
+  lights.setState(state);const before=values();
+  lights.setState({...state,orbit:true});
+  assert.notDeepEqual(values(),before);
+  assert.deepEqual(values().map(v=>v.slice(3)),before.map(v=>v.slice(3)));
+  lights.setState(state);assert.deepEqual(values(),before);lights.dispose();
+});
+
 test('presentation must be explicitly requested and bound to the unchanged source',()=>{
   const before=JSON.stringify(recipe),scene=new THREE.Scene();
   const baseline=createContractLighting(scene,'standard',recipe);

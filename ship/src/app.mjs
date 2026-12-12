@@ -7,6 +7,7 @@ import './app.css';
 
 const $ = id => document.getElementById(id);
 const viewport = $('viewport'), hotspot = $('hotspot');
+const progressBar = document.querySelector('.progress');
 viewport.append(hotspot);
 const params = new URL(location.href).searchParams;
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -41,6 +42,8 @@ function renderStatus() {
     text = t(key).replace(/\{(percent|loaded|total)\}/g, (_, name) => values[name]);
   }
   if ($('status').textContent !== text) $('status').textContent = text;
+  progressBar.hidden = !loading;
+  progressBar.style.setProperty('--loaded', loadProgress ? loadProgress.loaded / loadProgress.total : 0);
 }
 function status(key = '') { statusKey = key; loadProgress = null; renderStatus(); }
 function reportProgress(progress) {
@@ -73,26 +76,32 @@ function configureControls() {
   }));
   $('service-group').value = ['all', ...groups, 'off'].includes(current) ? current : 'all';
 }
+function inOrbit(settings = reviewSettings()) {
+  const selectedView = settings.view || params.get('view') || site.orbit?.view;
+  return !!site.orbit && state.mode === 'ship' && !settings.matched && selectedView === site.orbit.view;
+}
 function updatePoster() {
   const room = state.mode === 'archive', settings = reviewSettings();
   const row = runtime?.references.frames.find(row => row.scope === (room ? 'archive' : 'exterior') && row.view_id === settings.view && row.light === settings.lighting);
-  const selectedView = settings.view || params.get('view') || site.orbit?.view;
-  const showOrbit = !!site.orbit && !room && !settings.matched && settings.lighting === 'space' && selectedView === site.orbit.view;
-  const poster = $('poster'), portrait = $('portrait-poster');
-  const media = showOrbit ? site.orbit.media : 'not all';
-  const uri = showOrbit ? site.orbit.wide : (row?.asset.uri || site.posters[room ? 'archive' : 'ship']);
-  if (portrait && portrait.media !== media) portrait.media = media;
-  if (poster.getAttribute('src') !== uri) poster.src = uri;
+  const poster = $('poster'), interactive = !!viewer && !staticMode;
+  const showOrbit = inOrbit(settings) && (interactive || settings.lighting === 'space');
+  const uri = showOrbit ? site.orbit.ship : (row?.asset.uri || site.posters[room ? 'archive' : 'ship']);
+  if (!interactive) {
+    $('portrait').media = showOrbit ? '(max-aspect-ratio: 1/1)' : 'not all';
+    if (poster.getAttribute('src') !== uri) poster.src = uri;
+  }
   poster.alt = showOrbit ? site.orbit.alt[language] : t(room ? 'RoomAlt' : 'PosterAlt');
-  poster.hidden = !!viewer && !staticMode;
-  document.body.dataset.orbitHero = String(showOrbit && !poster.hidden);
-  $('reference-note').hidden = poster.hidden || showOrbit;
+  poster.hidden = interactive;
+  $('poster-plane').hidden = interactive;
+  document.body.dataset.orbitHero = String(showOrbit && !interactive);
+  document.body.dataset.inspecting = String(showOrbit && interactive);
+  $('reference-note').hidden = interactive || showOrbit;
 }
 let lastLayout='';
 function updatePresentationLayout(){
   const matched=$('matched-frame').checked;
   document.body.dataset.framing=matched?'reference':'presentation';
-  const insets=presentationInsets(viewport,matched),key=JSON.stringify([viewport.clientWidth,viewport.clientHeight,matched,insets]);
+  const insets=presentationInsets(viewport,matched),key=JSON.stringify([viewport.clientWidth,viewport.clientHeight,matched,insets,document.body.dataset.orbitHero]);
   if(key!==lastLayout){lastLayout=key;viewer?.resize();}
 }
 const layoutObserver=new ResizeObserver(updatePresentationLayout);
@@ -104,33 +113,46 @@ function updateUI() {
   document.body.dataset.interactive = String(interactive);
   document.body.dataset.ready = loading ? 'loading' : interactive ? 'interactive' : statusKey === 'Failed' ? 'fallback' : 'static';
   viewport.tabIndex = interactive ? 0 : -1;
-  $('room-title').textContent = t(room ? 'Archive' : 'Title');
+  const inspecting = interactive && inOrbit();
+  $('room-title').textContent = inspecting ? (language === 'en' ? 'Hyperion' : '修伯利安号') : t(room ? 'Archive' : 'Title');
   $('description').textContent = t(room ? 'ArchiveDesc' : 'Subtitle');
-  $('eyebrow').textContent = room ? 'KUHAI · ARCHIVE' : 'KUHAI · LOGBOOK';
-  $('back').hidden = !room;
+  $('eyebrow').textContent = room ? 'ARCHIVE' : inspecting ? 'SHIP VIEW' : site.orbit ? 'BLUE ORBIT' : 'LOGBOOK';
+  $('zoom-controls').hidden = !inspecting;
+  $('read-articles').hidden = inspecting;
+  $('zoom-in').setAttribute('aria-label', language === 'en' ? 'Zoom in' : '放大');
+  $('zoom-out').setAttribute('aria-label', language === 'en' ? 'Zoom out' : '缩小');
+  $('back').hidden = !room || loading;
   $('enter').hidden = room || !interactive;
-  $('enter').firstElementChild.textContent = t(state.selected ? 'Enter' : 'Archive');
+  $('enter').firstElementChild.textContent = t(state.selected || inOrbit() ? 'Enter' : 'Archive');
   $('enable-3d').hidden = interactive || loading;
-  $('enable-3d').textContent = t(statusKey === 'Failed' ? 'ShipRetry3D' : 'ShipEnable3D');
-  $('disable-3d').hidden = !interactive && !loading;
-  $('disable-3d').textContent = t(loading || statusKey === 'Loading' ? 'ShipCancelLoading' : 'ShipDisable3D');
+  $('flight').hidden = !site.orbit || room || loading;
+  $('flight').href = language === 'en' ? '/flight/?lang=en' : '/flight/';
+  $('enable-3d').querySelector('span').textContent = t(statusKey === 'Failed' ? 'ShipRetry3D' : 'ShipEnable3D');
+  $('cancel-load').hidden = !loading;
+  $('disable-3d').hidden = !interactive;
+  $('disable-3d').setAttribute('aria-label', t('ShipDisable3D'));
+  $('disable-3d').title = t('ShipDisable3D');
   viewport.setAttribute('aria-busy', String(loading || statusKey === 'Loading'));
   $('settings-toggle').hidden = !interactive;
-  $('recommend-view').hidden = !interactive || !room || $('matched-frame').checked;
-  $('recommend-view').textContent = language === 'en' ? 'Reset view' : '推荐视角';
-  $('recommend-view').title = language === 'en' ? 'Restore the recommended view' : '恢复当前机位的推荐视角';
+  $('recommend-view').hidden = !interactive || $('matched-frame').checked;
+  $('recommend-view').title = t('Reset');
+  $('settings-toggle').title = t('Settings');
   $('recommend-view').setAttribute('aria-label', $('recommend-view').title);
   $('review-view').disabled = !interactive;
   $('quality').disabled = loading;
   $('lamp-gain').disabled = $('service-group').value === 'off';
   $('gain-value').value = reviewSettings().gain.toFixed(2);
-  $('hint').textContent = t(interactive ? touch ? 'TouchHint' : 'DesktopHint' : 'ShipStaticHint');
-  if(interactive && room) $('hint').textContent = $('matched-frame').checked
+  $('hint').hidden = !interactive;
+  $('hint').textContent = t(touch ? 'TouchHint' : 'DesktopHint');
+  if (inspecting) $('hint').textContent = touch
+    ? (language === 'en' ? 'Drag to rotate · Pinch to zoom · Two fingers to pan' : '单指旋转 · 双指缩放或平移')
+    : (language === 'en' ? 'Drag to rotate · Scroll to zoom · Right-drag to pan' : '拖动旋转 · 滚轮缩放 · 右键拖动平移');
+  if(interactive && (room || $('matched-frame').checked)) $('hint').textContent = $('matched-frame').checked
     ? (language === 'en' ? 'Reference view · Camera locked' : '参考视角 · 相机已固定')
-    : (language === 'en' ? 'Small view adjustments · Reset view to return' : '可小幅调整视角 · 点击推荐视角恢复');
+    : (language === 'en' ? 'Adjust the view slightly · Reset with ↺' : '可小幅调整视角 · 点击右上角 ↺ 复位');
   hotspot.setAttribute('aria-expanded', String(cutawayOpen(state)));
   if (room || !interactive) hotspot.hidden = true;
-  document.title = t(room ? 'Archive' : 'Title') + ' · ' + site.author;
+  document.title = $('room-title').textContent + ' · ' + site.author;
   updatePoster();
   updatePresentationLayout();
 }
@@ -181,7 +203,8 @@ on(hotspot, 'click', event => { if (event.detail === 0) dispatch({ type: 'activa
 on(hotspot, 'focus', () => dispatch({ type: 'focus', value: true }));
 on(hotspot, 'blur', () => dispatch({ type: 'focus', value: false }));
 on($('enter'), 'click', () => {
-  if (state.selected) dispatch({ type: 'enter' });
+  // The clear inspection view uses the button instead of a floating marker.
+  if (state.selected || inOrbit()) dispatch({ type: 'enter' });
   else { dispatch({ type: 'select' }); const view = viewer?.locate(); if (view) { $('review-view').value = view; viewByScope.exterior = view; } updateUI(); }
 });
 on($('back'), 'click', () => dispatch({ type: 'back' }));
@@ -198,10 +221,13 @@ function toggleSettings(open, focus = true) {
 on(window, 'keydown', event => {
   if (event.key !== 'Escape') return;
   if (!$('settings').hidden) toggleSettings(false);
+  else if (loading) stop({ focus: true });
   else if (state.mode === 'archive') dispatch({ type: 'back' });
   else dispatch({ type: 'escape' });
 });
 on(viewport, 'keydown', event => { if (event.target === viewport && viewer?.key(event.key)) event.preventDefault(); });
+on($('zoom-out'), 'click', () => viewer?.key('-'));
+on($('zoom-in'), 'click', () => viewer?.key('+'));
 on($('settings-toggle'), 'click', () => toggleSettings($('settings').hidden));
 on($('settings-close'), 'click', () => toggleSettings(false));
 function restoreRecommendedView(){
@@ -221,13 +247,24 @@ on($('language'), 'click', () => {
   const url = new URL(location.href); url.searchParams.set('lang', language === 'en' ? 'en' : 'zh');
   history.replaceState(history.state, '', url); updateCopy();
 });
-function stop({ failed = false, focus = false, error } = {}) {
+function stop({ failed = false, focus = false, home = false, error } = {}) {
   const focused = document.activeElement;
   const focusWillHide = viewport.contains(focused) || $('settings').contains(focused)
-    || ['disable-3d', 'enter', 'settings-toggle', 'recommend-view'].some(id => $(id) === focused);
+    || ['cancel-load', 'disable-3d', 'enter', 'settings-toggle', 'recommend-view', 'zoom-in', 'zoom-out'].some(id => $(id) === focused);
+  // An explicit return to the poster starts a new shot. Quality changes in
+  // mount() still preserve a user's rotation, zoom and archive position.
+  if (home || inOrbit()) previousSnapshot = null;
+  else if (viewer) previousSnapshot = viewer.snapshot();
   ++generation; pendingViewer?.abort(); pendingViewer = null;
-  if (viewer) previousSnapshot = viewer.snapshot();
   viewer?.dispose(); viewer = null; loading = false; staticMode = true;
+  if (home) {
+    if (state.mode === 'archive') history.replaceState({reviewRoom:'ship'}, '', location.pathname + location.search);
+    state = initialState();
+    shownScope = null;
+    viewByScope.exterior = site.orbit.view;
+    $('review-light').value = 'space';
+    $('matched-frame').checked = false;
+  }
   gestures.cancel(); state = { ...state, hover: false, selected: false, focus: false };
   viewport.querySelectorAll('canvas').forEach(canvas => canvas.remove());
   failureCode = failed ? error?.code || 'LOAD_FAILED' : '';
@@ -237,11 +274,14 @@ function stop({ failed = false, focus = false, error } = {}) {
 async function mount() {
   if (disposed) return;
   const token = ++generation;
-  pendingViewer?.abort(); pendingViewer = new AbortController();
   if (viewer) previousSnapshot = viewer.snapshot();
+  pendingViewer?.abort(); pendingViewer = new AbortController();
   viewer?.dispose(); viewer = null; loading = true; staticMode = true;
   if ($('quality').value === 'static') $('quality').value = 'auto';
+  const focusLoading = document.activeElement === $('enable-3d') || $('settings').contains(document.activeElement);
+  toggleSettings(false, false);
   failureCode = ''; status('Loading'); updateUI();
+  if (focusLoading) $('cancel-load').focus({preventScroll:true});
   let instance;
   try {
     const bundle = runtime || await loadContractBundle(new URL(site.assetPin.contract.uri, document.baseURI), pendingViewer.signal, site.assetPin);
@@ -252,22 +292,28 @@ async function mount() {
     const { createViewer } = await import('./contract-viewer.mjs');
     if (token !== generation || disposed) return;
     instance = await createViewer({ viewport, hotspot, quality: effectiveQuality(), review: reviewSettings(),
-      initialSnapshot: previousSnapshot, signal: pendingViewer.signal, runtime, state: () => state,
+      initialSnapshot: previousSnapshot, signal: pendingViewer.signal, runtime, state: () => state, orbit: site.orbit,
+      onZoom: zoom => { $('zoom-value').textContent = Math.round(zoom * 100) + '%'; },
       onProgress: progress => { if (token === generation && !disposed) reportProgress(progress); },
       onError: error => { if (token === generation && !disposed) stop({ failed: true, error, focus: document.activeElement === viewport }); }
     });
     if (token !== generation || disposed) { instance.dispose(); return; }
     viewer = instance; loading = false; staticMode = false;
     status();
-    viewer.update(state); viewer.setReview(reviewSettings()); updateUI();
-    if (document.activeElement === $('enable-3d') || document.activeElement === document.body) viewport.focus({ preventScroll: true });
+    viewer.update(state); viewer.setReview(reviewSettings()); updateUI(); viewer.present();
+    if (document.activeElement === $('cancel-load') || document.activeElement === document.body) viewport.focus({ preventScroll: true });
   } catch (error) {
     instance?.dispose();
     if (token === generation && !disposed) { console.warn('Flagship viewer unavailable:', error); stop({ failed: true, error, focus: document.activeElement === document.body }); }
   }
 }
 on($('enable-3d'), 'click', mount);
-on($('disable-3d'), 'click', () => stop({ focus: true }));
+on($('cancel-load'), 'click', () => stop({ focus: true }));
+on($('disable-3d'), 'click', () => {
+  // Close always returns to the landing shot, including from the locator or
+  // archive. A link explicitly requesting a review frame keeps its selection.
+  stop({ focus: true, home: !!site.orbit && !params.has('view') && !params.has('light') });
+});
 on($('quality'), 'change', () => { if ($('quality').value === 'static') stop({ focus: true }); else mount(); });
 on(document, 'visibilitychange', () => { if (document.hidden) gestures.cancel(); });
 on(window, 'pagehide', event => {

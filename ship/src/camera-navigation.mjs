@@ -8,7 +8,7 @@ const windows={
   'archive-upper':{yaw:1.5,pitch:1,near:.995,far:1.005},
   vestibule:{yaw:2,pitch:1,near:.99,far:1.01}
 };
-const fields=['minAzimuthAngle','maxAzimuthAngle','minPolarAngle','maxPolarAngle','minDistance','maxDistance','enableRotate','enableZoom'];
+const fields=['minAzimuthAngle','maxAzimuthAngle','minPolarAngle','maxPolarAngle','minDistance','maxDistance','enableRotate','enableZoom','enablePan','minZoom','maxZoom','rotateSpeed'];
 const dollyGuards=new WeakMap();
 // Thin adapter for the pinned Three 0.186.1 OrbitControls touch implementation.
 // Re-run real-handler and DOM pointer-chain tests when upgrading Three: these
@@ -35,12 +35,16 @@ export function clearNavigationWindow(controls){
   controls.minAzimuthAngle=-Infinity;controls.maxAzimuthAngle=Infinity;
   controls.minPolarAngle=.06;controls.maxPolarAngle=Math.PI-.06;
   controls.enableRotate=true;controls.enableZoom=true;
+  controls.enablePan=false;controls.minZoom=0;controls.maxZoom=Infinity;controls.rotateSpeed=.65;
 }
-export function applyNavigationWindow(camera,controls,row,{matched=false}={}){
+export function applyNavigationWindow(camera,controls,row,{matched=false,inspection=false}={}){
   clearNavigationWindow(controls);
   const sphere=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   const window=windows[row.id];let profile='exterior-free';
   if(matched){profile='matched-reference-lock';controls.enableRotate=false;controls.enableZoom=false;}
+  else if(inspection){
+    controls.enablePan=true;controls.minZoom=.55;controls.maxZoom=4;controls.rotateSpeed=.48;
+  }
   else if(row.scope==='archive'&&window){
     profile='interior-recommended-window-v1';
     const rad=Math.PI/180;
@@ -59,7 +63,11 @@ export function moveCameraByKey(camera,controls,key){
   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','−'].includes(key))return false;
   const zoom=['+','=','-','−'].includes(key);
   if((zoom&&!controls.enableZoom)||(!zoom&&!controls.enableRotate))return true;
-  if(camera.isOrthographicCamera&&zoom){camera.zoom*= ['+','='].includes(key)?1/.9:.9;camera.updateProjectionMatrix();return true;}
+  if(camera.isOrthographicCamera&&zoom){
+    const factor=['+','='].includes(key)?1/.9:.9;
+    camera.zoom=THREE.MathUtils.clamp(camera.zoom*factor,controls.minZoom,controls.maxZoom);
+    camera.updateProjectionMatrix();return true;
+  }
   const sphere=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   if(key==='ArrowLeft')sphere.theta+=.1;else if(key==='ArrowRight')sphere.theta-=.1;
   else if(key==='ArrowUp')sphere.phi-=.1;else if(key==='ArrowDown')sphere.phi+=.1;
