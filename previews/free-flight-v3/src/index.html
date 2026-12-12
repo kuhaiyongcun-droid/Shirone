@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030916">
+<title>修伯利安号 · 自由航行 | kuhai</title>
+<link rel="icon" href="data:,">
+<style>@@CSS@@</style>
+</head>
+<body data-state="loading" data-base="@@SITE@@">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="soundOff" viewBox="0 0 24 24"><path d="M11 4 6 9H2v6h4l5 5zM16 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="soundOn" viewBox="0 0 24 24"><path d="M11 4 6 9H2v6h4l5 5zM15 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="cabins" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="lens" viewBox="0 0 24 24"><path d="M2 8a2 2 0 0 1 2-2h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+  <symbol id="restore" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></symbol>
+  <symbol id="ship" viewBox="0 0 24 24"><path d="m3 4 18 8-18 8 4-8Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="launch" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8zM11 13 21 3"/></symbol>
+  <symbol id="brake" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M5 19 18 6M6 6h12v12"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><path d="M7.5 8a4.5 4.5 0 1 1 7 3.7Q12 13 12 15m0 4v.15" stroke-width="2.2"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+  <symbol id="warp" viewBox="0 0 24 24"><path d="M3 5l7 7-7 7m10-14 7 7-7 7" stroke-width="2.1"/></symbol>
+  <symbol id="center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+  <symbol id="pilot" viewBox="0 0 24 24"><path d="m12 2 8 19-8-4-8 4z"/></symbol>
+  <symbol id="route" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="12" ry="3" transform="rotate(-27 12 12)"/></symbol>
+</defs></svg>
+<canvas id="space" aria-label="修伯利安号和行星航线，拖动可环视主舰"></canvas>
+<div class="shade"></div>
+<div id="loader"><div class="loaderOrbit"></div>正在准备航行</div>
+<header>
+  <div class="brand">
+    <svg class="mark" width="52" height="48" viewBox="0 0 56 52" aria-hidden="true">
+      <circle cx="27" cy="26" r="16" stroke="currentColor" stroke-width="2.2"/>
+      <path d="M13 23C-11 45 13 41 31 29S64 1 41 13" stroke="#94e4ff" stroke-width="2.7" stroke-linecap="round"/>
+      <circle cx="46" cy="15" r="3" fill="#f2ffff" stroke="none"/>
+    </svg>
+    <div>修伯利安号<small>HYPERION</small></div>
+  </div>
+  <nav class="ready" aria-label="舰船控制">
+    <button id="manual" class="pill" title="接管主舰 (F)"><svg><use href="#pilot"/></svg><span>自由航行</span></button>
+    <button id="map" class="pill" title="打开星图 (M)" aria-label="星图"><svg><use href="#route"/></svg>星图</button>
+    <button id="rooms" class="pill" aria-label="舰内舱室"><svg><use href="#cabins"/></svg><span>舰内舱室</span></button>
+    <button id="view" class="round" title="切换视角 (V)" aria-label="切换视角"><svg><use href="#lens"/></svg></button>
+    <button id="sound" class="round" title="开启音效" aria-label="开启音效" aria-pressed="false"><svg><use href="#soundOff"/></svg></button>
+    <button id="guide" class="round" title="操作指南" aria-label="操作指南"><svg><use href="#help"/></svg></button>
+    <button id="screen" class="round" title="全屏" aria-label="全屏"><svg><use href="#expand"/></svg></button>
+  </nav>
+</header>
+<div id="jumpVeil" hidden></div>
+<div id="toast" role="status"></div>
+<main class="ready" id="cockpit">
+  <button class="pill" id="recenter" hidden><svg><use href="#center"/></svg>回正视角 <kbd>R</kbd></button>
+  <button id="bearingGuide" hidden title="切换指引星球">
+    <i><svg><use href="#pilot"/></svg></i>
+    <span><strong></strong><small></small></span>
+    <svg><use href="#arrow"/></svg>
+  </button>
+  <div id="skyLabels" hidden></div>
+  <section id="dest">
+    <div class="caption"><i></i><span id="stage" aria-live="polite">轨道待命</span><b></b><span id="prompt">航行目标</span></div>
+    <button id="pick" title="选择目的地" aria-haspopup="dialog"><span id="worldName">琥珀环</span><svg><use href="#arrow"/></svg></button>
+    <div class="actions">
+      <button class="primary" id="go"><svg><use href="#launch"/></svg><span>启航</span></button>
+      <button id="shortcut"><svg><use href="#warp"/></svg><span>直接跃迁</span></button>
+    </div>
+  </section>
+  <section id="course" aria-label="当前航程">
+    <div id="track">
+      <span id="origin"></span><div class="rail"><b></b><svg><use href="#ship"/></svg></div><span id="end"></span>
+    </div>
+    <div id="instruments" hidden>
+      <span>航向 <b id="yaw"></b></span><span>俯仰 <b id="pitch"></b></span><span>速度 <b id="velocity"></b></span>
+    </div>
+    <div id="laps" hidden><i class="orbitDial"><b></b></i><span id="circleReadout"></span></div>
+    <div id="keys"></div>
+    <div id="touchHelp">拖动环视 · 双指缩放</div>
+  </section>
+  <div id="gauge">
+    <svg viewBox="0 0 154 134" aria-hidden="true">
+      <path id="rim" d="M22 111A65 65 0 1 1 132 111" pathLength="100"/>
+      <path id="meter" d="M22 111A65 65 0 1 1 132 111" pathLength="100"/>
+      <path id="dial" d="M30 106A56 56 0 1 1 124 106" pathLength="100"/>
+    </svg>
+    <div><output id="power">08</output><em>%</em><small>引擎推力</small></div>
+  </div>
+  <div id="touchSteer" hidden>
+    <button id="port" class="round" aria-label="左转"><svg><use href="#arrow"/></svg></button>
+    <button id="up" class="round" aria-label="抬头"><svg><use href="#arrow"/></svg></button>
+    <button id="down" class="round" aria-label="低头"><svg><use href="#arrow"/></svg></button>
+    <button id="starboard" class="round" aria-label="右转"><svg><use href="#arrow"/></svg></button>
+    <button id="slow" class="pill">减速</button>
+    <button id="fast" class="pill">加速</button>
+  </div>
+</main>
+<section id="inside" hidden aria-label="舰内舱室">
+  <a class="beacon archive" target="_blank" rel="noopener noreferrer"><i></i><span></span></a>
+  <a class="beacon bridge" target="_blank" rel="noopener noreferrer"><i></i><span></span></a>
+  <a class="beacon journal" target="_blank" rel="noopener noreferrer"><i></i><span></span></a>
+  <div id="roomlinks"></div>
+</section>
+<dialog id="reader" aria-labelledby="readingRoom">
+  <div class="readerBar">
+    <button id="returnShip" class="pill" autofocus><svg><use href="#back"/></svg>返回主舰</button>
+    <strong id="readingRoom"></strong>
+    <a id="original" target="_blank" rel="noopener noreferrer" title="在新窗口访问原站">访问原站<svg><use href="#link"/></svg></a>
+  </div>
+  <div id="readingBody" tabindex="0"></div>
+</dialog>
+<dialog id="chart" aria-labelledby="chartTitle">
+  <form method="dialog"><button class="round" aria-label="关闭星图"><svg><use href="#close"/></svg></button></form>
+  <h2 id="chartTitle">航行星图</h2>
+  <div class="legend"><svg><use href="#pilot"/></svg>主舰位置 <i></i> 预览航线</div>
+  <div id="plot">
+    <svg id="network" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div id="nodes"></div>
+    <div id="craftMark" title="主舰位置"><svg><use href="#pilot"/></svg></div>
+  </div>
+  <div id="trip">
+    <div class="itinerary"><span id="flightName"></span><small id="journeyTime"></small></div>
+    <div class="mapActions">
+      <button id="fly" class="primary"><svg><use href="#launch"/></svg><span>自动航行</span></button>
+      <button id="leap" class="pill"><svg><use href="#warp"/></svg>直接跃迁</button>
+      <button id="navigate" class="pill"><svg><use href="#pilot"/></svg>手动飞往</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="tips">
+  <form method="dialog"><button class="round" aria-label="关闭操作指南"><svg><use href="#close"/></svg></button></form>
+  <h2>驾驶指南</h2>
+  <p>点「启航」自动飞往琥珀环。打开星图可随时改道或直接跃迁。抵达后主舰持续环绕，按空格可以悬停。</p>
+  <dl>
+    <dt>F / M</dt><dd>自由航行 / 打开星图</dd>
+    <dt>W / S</dt><dd>加速 / 减速，手动时松开保持速度</dd>
+    <dt>A、D / ←、→</dt><dd>接管主舰并左右转向</dd>
+    <dt>↑、↓</dt><dd>抬头、低头，松开保持俯仰</dd>
+    <dt>空格</dt><dd>悬停或继续</dd>
+    <dt>拖动 / 滚轮</dt><dd>环视 / 缩放，双指也可缩放</dd>
+    <dt>R / 双击画面</dt><dd>回正并跟随主舰</dd>
+    <dt>V / C</dt><dd>切换视角 / 查看舱室</dd>
+    <dt>H / P</dt><dd>隐藏仪表 / 拍摄航行照片</dd>
+  </dl>
+  <p>选「手动飞往」后，按顶部指引调整船头，接近目标时松开方向键即可自动入轨。按 F 可改为自由航行。点击指引可切换目标。查看舱室会暂停航程，阅读后点「返回主舰」即可回到舱室。</p>
+  <div class="tools">
+    <button id="capture" class="pill"><svg><use href="#lens"/></svg>拍张照片</button>
+    <button id="reset" class="pill"><svg><use href="#back"/></svg>回到初始轨道</button>
+  </div>
+</dialog>
+<dialog id="photo" aria-labelledby="photoTitle">
+  <form method="dialog"><button class="round" aria-label="关闭照片"><svg><use href="#close"/></svg></button></form>
+  <h2 id="photoTitle">航行照片</h2>
+  <img id="still" alt="修伯利安号航行照片">
+  <div class="tools">
+    <div id="exposure"></div>
+    <a id="savePhoto" class="primary" download>保存照片</a>
+  </div>
+</dialog>
+<button id="show" title="显示仪表" class="round" hidden><svg><use href="#expand"/></svg></button>
+<div id="fallback" hidden>
+  <img alt="" src="data:image/webp;base64,@@POSTER@@">
+  <section><h2>暂时无法启动三维航行</h2><p>请用支持 WebGL 2 的新版 Chrome 或 Edge 打开，并开启硬件加速。</p><a class="primary" href="@@SITE@@/blog/" rel="noopener noreferrer" target="_blank">打开博客 <svg><use href="#link"/></svg></a></section>
+</div>
+<img id="plating" hidden src="data:image/png;base64,@@ARMOR@@" alt="">
+<script type="application/json" id="readings">@@READINGS@@</script>
+<script type="application/octet-stream" id="hull">@@SHIP@@</script>
+<!-- @@THREE_LICENSE@@ -->
+<script>@@APP@@</script>
+</body>
+</html>
