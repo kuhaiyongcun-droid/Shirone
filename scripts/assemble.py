@@ -1,4 +1,4 @@
-"""Assemble two finished static builds into a NEW release directory; no deployment."""
+"""Assemble the ship, blog and approved standalone travel pages into a NEW release."""
 import argparse
 import hashlib
 import json
@@ -27,6 +27,8 @@ STATIC_EXTENSIONS = {
 PRIVATE_NAMES = re.compile(r"(?:site\.json|package(?:-lock)?\.json|tsconfig(?:\.[^/]+)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Dockerfile|Makefile)(?:\.(?:gz|br))?$", re.I)
 PRIVATE_DIRS = {"src", "node_modules", "deployment", "evidence", "scripts", "content", "runtime"}
 ROOT_GENERATED = {"404.html", "robots.txt", "sitemap.xml", "sitemap-index.xml"}
+# Only these two public files belong to the site. Never publish a whole authoring tree.
+TRAVEL_PAGES = ("travel/hong-kong/index.html", "travel/zhuji-pearls/index.html")
 DISABLED_MODULES = {"albums", "anime", "compass", "devices", "friends", "games", "moments", "projects", "series", "skills", "timeline"}
 PRIVATE_AUTHORING_ROOTS = {"authoring-private", "preview-work"}
 PREVIEW_SENTINELS = ("PREVIEW-ONLY.json", "draft-preview-receipt.json")
@@ -144,8 +146,8 @@ def collect(source, component, exclusions):
                 exclusions.append({"component": component, "path": relative.as_posix(), "reason": "explicitly_disabled_module_refresh_stub", **disabled_stub_evidence(path)})
                 subdirs.remove(name)
                 continue
-            if component == "ship" and relative.parts[0] == "blog":
-                raise ValueError("Ship build already contains reserved /blog/ namespace")
+            if component == "ship" and relative.parts[0].lower() in {"blog", "travel"}:
+                raise ValueError(f"Ship build already contains reserved /{name}/ namespace")
             if reason:
                 exclusions.append({"component": component, "path": relative.as_posix(), "reason": reason})
                 subdirs.remove(name)
@@ -180,6 +182,44 @@ def copy_file(source, target):
     return {"bytes": count, "sha256": digest.hexdigest()}
 
 
+def assemble_travel(output, config):
+    # Reuse the validated, escaped HTML from configure.mjs without loading the blog runtime.
+    def source(name):
+        path = RELEASE / name
+        reject_preview_input(path)
+        if not path.is_file():
+            raise ValueError(f"Missing travel build input: {name}")
+        return path
+
+    fragment = read_text(source("content/config/footer.html"), 64 * 1024).strip()
+    style = source("travel/filing.css").read_bytes()
+    enabled = any(config.get("filing", {}).get(key, {}).get("approved") is True
+                  for key in ("icp", "publicSecurity"))
+    pages = []
+    for name in TRAVEL_PAGES:
+        path = source(name)
+        original = path.read_bytes()
+        html = original.decode("utf-8")
+        if html.count("</head>") != 1 or html.count("</main>") != 1 or "travel-filing" in html:
+            raise ValueError(f"Unexpected standalone travel template: {name}")
+        if enabled:
+            html = html.replace("</head>", f"<style>\n{style.decode('utf-8')}</style>\n</head>")
+            if name == "travel/hong-kong/index.html":
+                # The earlier footers belong to tickets. Keep the itinerary's own page footer.
+                before, end, after = html.rpartition("</footer>")
+                if not end or '<footer class="end">' not in before.rpartition("</main>")[2]:
+                    raise ValueError(f"Missing itinerary footer: {name}")
+                html = f'{before}\n<div class="travel-filing">{fragment}</div>\n{end}{after}'
+            else:
+                html = html.replace("</main>", f'</main>\n<footer class="travel-filing">{fragment}</footer>')
+        target = output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_new_text(target, html)
+        pages.append({"path": name, "source_sha256": hashlib.sha256(original).hexdigest(),
+                      "sha256": sha256(target), "bytes": target.stat().st_size})
+    return {"pages": pages, "style_sha256": hashlib.sha256(style).hexdigest()}
+
+
 class AssetReferences(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -188,9 +228,20 @@ class AssetReferences(HTMLParser):
         self.in_style = False
         self.has_body = False
         self.meta_refresh = False
+        self.footers = []
+        self.footer = None
+        self.link = None
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag == "footer":
+            self.footer = []
+            if set(values.get("class", "").split()) & {"legal-footer", "m3-blog-footer", "travel-filing", "end"}:
+                self.footers.append(self.footer)
+        elif tag == "a" and self.footer is not None:
+            self.link = {"url": values.get("href"), "text": "", "icon": None}
+        elif tag == "img" and self.link is not None:
+            self.link["icon"] = values.get("src")
         self.has_body |= tag == "body"
         self.meta_refresh |= tag == "meta" and values.get("http-equiv", "").lower() == "refresh"
         if tag == "base":
@@ -209,10 +260,18 @@ class AssetReferences(HTMLParser):
             self.references.extend(part.strip().split()[0] for part in values["srcset"].split(",") if part.strip())
 
     def handle_endtag(self, tag):
+        if tag == "a" and self.link is not None:
+            self.link["text"] = self.link["text"].strip()
+            self.footer.append(self.link)
+            self.link = None
+        if tag == "footer":
+            self.footer = self.link = None
         if tag == "style":
             self.in_style = False
 
     def handle_data(self, data):
+        if self.link is not None:
+            self.link["text"] += data
         if self.in_style:
             self.styles.append(data)
 
@@ -238,11 +297,21 @@ def local_asset(root, ref, source_url, external):
 def verify_assets(root):
     checked = 0
     external = set()
+    filing = json.loads(read_text(RELEASE / "site.json", 64 * 1024)).get("filing", {})
+    required_links = [{"url": record["url"], "text": record["displayText"].strip(),
+                       "icon": record.get("iconPath") if key == "publicSecurity" else None}
+                      for key, record in filing.items()
+                      if key in {"icp", "publicSecurity"} and record.get("approved") is True]
+    filing_pages = 0
     for path in sorted(root.rglob("*.html")):
         relative = path.relative_to(root).as_posix()
         parser = AssetReferences()
         text = read_text(path)
         parser.feed(text)
+        if required_links:
+            if not parser.footers or any(footer.count(link) != 1 for footer in parser.footers for link in required_links):
+                raise ValueError(f"Missing, stale or duplicate filing link in footer: {relative}")
+            filing_pages += 1
         if relative in {"404.html", "blog/404.html"}:
             if parser.meta_refresh or not parser.has_body or len(text) < 1024:
                 raise ValueError(f"404 must be a complete HTML page, not a refresh stub: {relative}")
@@ -259,7 +328,8 @@ def verify_assets(root):
         for match in CSS_URL.finditer(read_text(path)):
             local_asset(root, next(value for value in match.groups() if value is not None), source_url, external)
             checked += 1
-    return {"html_and_css_asset_references_checked": checked, "external_assets_not_fetched": sorted(external), "limits": "Does not execute JavaScript, load GLB, or replace browser acceptance."}
+    return {"html_and_css_asset_references_checked": checked, "filing_pages_checked": filing_pages,
+            "external_assets_not_fetched": sorted(external), "limits": "Does not execute JavaScript, load GLB, or replace browser acceptance."}
 
 
 def verify_blog_sitemaps(root):
@@ -347,6 +417,7 @@ def main():
                 row = copy_file(source, destination)
                 report["copied"].append({"component": component, "source_path": relative.as_posix(), "path": destination.relative_to(output).as_posix(), **row})
         copy_file(output / "blog/404.html", output / "404.html")
+        report["travel"] = assemble_travel(output, config)
         report["blog_sitemap_check"] = verify_blog_sitemaps(output)
         root_index_entries = "".join(f"<sitemap><loc>{escape(url)}</loc></sitemap>" for url in [ORIGIN + "/sitemap.xml", *report["blog_sitemap_check"]["leaf_sitemaps"]])
         generated = {

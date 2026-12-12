@@ -14,11 +14,14 @@
   <link rel="canonical" href="{{SITE_URL}}">
   <title>{{SITE_TITLE}} · {{AUTHOR}}</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="{{APP_CSS}}">
 </head>
-<body data-room="ship" data-interactive="false">
+<body data-room="ship" data-interactive="false" data-orbit-hero="{{ORBIT_ACTIVE}}">
   <main id="experience" aria-labelledby="room-title">
-    <img id="poster" class="poster" src="{{POSTER_URL}}" width="1600" height="1000" fetchpriority="high" alt="{{PosterAlt}}">
+    <picture>
+      <source id="portrait-poster" media="{{PORTRAIT_MEDIA}}" srcset="{{PORTRAIT_URL}}" width="900" height="1900">
+      <img id="poster" class="poster" src="{{POSTER_URL}}" width="1600" height="900" fetchpriority="high" alt="{{POSTER_ALT}}">
+    </picture>
     <div id="viewport" tabindex="-1" role="region" aria-label="{{Title}}" aria-describedby="keyboard-help"></div>
     <div class="vignette" aria-hidden="true"></div>
     <header class="masthead">
@@ -70,7 +73,7 @@
     <noscript><p class="no-script" data-copy="ShipNoScript">{{ShipNoScript}}</p></noscript>
   </main>
   <footer class="legal-footer">{{FOOTER_HTML}}</footer>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="{{APP_JS}}"></script>
 </body>
 </html>
 

@@ -151,6 +151,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse((dest / "index.html").exists())
         self.assertFalse((dest / "lighting.json").exists())
 
+    def test_pagefind_shards_require_explicit_retention_and_never_replace_entry(self):
+        shards = ["fragment/zh-cn_ab12345.pf_fragment", "index/zh-cn_1234567.pf_index",
+                  "pagefind.zh-cn_abc1234567890.pf_meta"]
+        for name in [*shards, "pagefind-entry.json", "fragment/draft.pf_fragment"]:
+            self.write("dist-old/blog/pagefind/" + name, "old search data")
+        old = self.old_release()
+        for enabled in (False, True):
+            dest = self.root / ("dist-search-" + str(enabled))
+            dest.mkdir()
+            release.retain_hashed_assets(self.root, old, dest, retain_search=enabled)
+            base = dest / "blog/pagefind"
+            copied = {p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()}
+            self.assertEqual(copied, set(shards) if enabled else set())
+
     def test_hash_collision_never_overwrites(self):
         old = self.old_release()
         conflict = self.write("dist-new/blog/_astro/page.Abc_def123.js", "different current bytes")

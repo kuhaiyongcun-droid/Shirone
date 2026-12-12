@@ -1,0 +1,30 @@
+/* Embedded in both standalone pages, using each guide's own palette. */
+.travel-filing {
+  border-top: 1px solid var(--line);
+  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: .8125rem;
+}
+.travel-filing > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+}
+.travel-filing a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: inherit;
+  text-underline-offset: .25em;
+}
+.travel-filing img {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+@media print {
+  .travel-filing { display: none; }
+}

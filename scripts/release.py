@@ -287,7 +287,7 @@ def hashed_asset(name):
     return bool(re.fullmatch(r"chunks/[^/]+-[A-Z0-9]{8}\.(?:js|css)(?:\.LEGAL\.txt)?", name))
 
 
-def retain_hashed_assets(root, old, destination):
+def retain_hashed_assets(root, old, destination, *, retain_search=False):
     report = {"copied": [], "already_present": [], "unhashed_files_not_copied": 0,
               "scope": "Only verified content-hash filenames. No old HTML, JSON, service worker or unhashed runtime copied. Unhashed URL continuity is not certified."}
     if old is None:
@@ -296,7 +296,11 @@ def retain_hashed_assets(root, old, destination):
     assembly, source = old
     report.update(status="CHECKED", previous_dist=assembly["output"])
     for name, expected in file_rows(assembly["files"]).items():
-        if not hashed_asset(name):
+        # Pagefind shards can contain article text. Never carry them across by default.
+        search_shard = retain_search and re.fullmatch(
+            r"blog/pagefind/(?:fragment/zh-cn_[a-f0-9]{7}\.pf_fragment|index/zh-cn_[a-f0-9]{7}\.pf_index|pagefind\.zh-cn_[a-f0-9]{13}\.pf_meta)",
+            name)
+        if not hashed_asset(name) and not search_shard:
             report["unhashed_files_not_copied"] += 1
             continue
         src = local(root, source / relative_name(name))
@@ -449,6 +453,7 @@ def write_report(root, record, runtime):
         f"主舰构建：{record['ship']['directory']}；清单：{record['ship']['manifest']}；SHA256：{record['ship']['manifestSha256']}。\n"
         f"组合目录：{record['paths']['dist']}；清单：{assembly['path']}；SHA256：{assembly['sha256']}。\n"
         f"实际静态文件：{assembly['files_count']} 件，{assembly['total_bytes']} 字节。\n"
+        f"旅行专题随站发布，共 {len(record['travel']['pages'])} 页。核对备案链接与图标的 HTML 共 {record['filingPagesChecked']} 页。\n"
         f"源配置变化：{json.dumps(record['sharedChanges'], ensure_ascii=False)}。\n"
         "博客 configure、内容与源码检查、构建、组合资源检查、preflight、公开元数据扫描均按本轮日志记录执行；任何失败会停止，不会跳过后封包。\n"
         "本轮没有启动浏览器或重跑视觉/触控/性能验收；源码或界面变化后需按影响补验。复用固定主舰只证明其文件未变，历史浏览器结果不改写为本轮结果。\n"
@@ -499,7 +504,7 @@ def execute(root, plan, record, old, runtime, helper):
             assembly_path = local(root, assembled["evidence"])
             assembly = load_json(assembly_path)
             destination = local(root, record["paths"]["dist"])
-            record["retention"] = retain_hashed_assets(root, old, destination)
+            record["retention"] = retain_hashed_assets(root, old, destination, retain_search=record.get("retainPreviousSearch", False))
             if record["retention"]["copied"]:
                 original = {"path": assembly_path.relative_to(root).as_posix(), **fingerprint(assembly_path)}
                 preflight_path = runner.step("final-preflight", [*python, root / "deployment/preflight.py", destination], output=record["paths"]["finalPreflight"])
@@ -521,6 +526,13 @@ def execute(root, plan, record, old, runtime, helper):
             record["metadata"] = {"path": metadata_path.relative_to(root).as_posix(), **fingerprint(metadata_path), "issues_count": metadata["issues_count"]}
             if shared_inputs(root, plan) != settled or inventory(root, "content") != content:
                 raise RuntimeError("Source changed before packaging")
+            record["travel"] = assembly["travel"]
+            record["filingPagesChecked"] = assembly["asset_check"]["filing_pages_checked"]
+            travel_sources = {page["path"]: page["source_sha256"] for page in record["travel"]["pages"]}
+            travel_sources["travel/filing.css"] = record["travel"]["style_sha256"]
+            for name, digest in travel_sources.items():
+                if fingerprint(local(root, name))["sha256"] != digest:
+                    raise RuntimeError("Travel input changed before packaging: " + name)
             record["sharedInputs"] = settled
             record["report"] = write_report(root, record, runtime)
             if select_deployment_manifest(root, plan, record["deploymentManifest"]["path"]) != record["deploymentManifest"]:
@@ -558,10 +570,15 @@ def main():
     parser.add_argument("--mode", choices=("auto", "articles", "shared"), default="auto")
     parser.add_argument("--check-only", action="store_true", help="Read-only preflight and plan; no lock/log/build/output")
     parser.add_argument("--previous-assembly", help="Passed previous local assembly for old hashed-asset retention")
+    parser.add_argument("--retain-previous-search", action="store_true",
+                        help="Keep verified hashed Pagefind shards for open tabs only when the indexed content is still public")
     parser.add_argument("--build-guide", default="开发与发布说明-v2.txt", help="Existing public developer guide to include outside webroot")
     parser.add_argument("--deployment-manifest", help="Versioned deployment manifest override; default v5, then v4, otherwise frozen-plan version")
     args = parser.parse_args()
     plan, record, old = plan_release(ROOT, args.version, args.mode, args.previous_assembly, args.build_guide, args.deployment_manifest)
+    if args.retain_previous_search and not args.previous_assembly:
+        raise ValueError("Select the reviewed source with --previous-assembly before retaining search content")
+    record["retainPreviousSearch"] = args.retain_previous_search
     helper = import_script(ROOT, "runtime_paths.py", "kuhai_release_runtime")
     runtime = helper.resolve_runtime(ROOT)
     record["runtime"] = {"versions": runtime.versions, "sources": runtime.sources, "warnings": runtime.warnings}

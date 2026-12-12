@@ -383,7 +383,8 @@ def main():
     paths = actual_files(root)
     if set(paths) != set(expected_dist):
         raise ValueError("Published files changed after assembly: added or missing files")
-    for required in ("index.html", "blog/index.html", "404.html", "blog/404.html", "robots.txt", "sitemap-index.xml"):
+    for required in ("index.html", "blog/index.html", "404.html", "blog/404.html", "robots.txt", "sitemap-index.xml",
+                     "travel/hong-kong/index.html", "travel/zhuji-pearls/index.html"):
         if required not in paths:
             raise ValueError(f"Incomplete static website: {required}")
     entries = [source_entry(paths[name], "dist/" + name, expected_dist[name]) for name in sorted(paths)]

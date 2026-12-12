@@ -2,7 +2,15 @@
 
 kuhai 的个人网站源码：主舰提供按需开启的三维入口，档案室连接独立构建的 Shirone 博客。站点配置位于 `site.json`，公开站点为 [kuhaiyongcun.com](https://kuhaiyongcun.com)。GitHub 分支内容与线上部署版本分别管理，推送本分支不会自动更新网站。
 
-`site-sync-20261124-v1` 汇集统一三维加载与全站备案页脚，使用 P26–P27 的固定网页资源。首次开启三维时并行加载主舰和档案室，页面显示总进度。进入档案室和返回主舰复用已加载的场景。主舰和博客共用 `site.json` 中的两项备案配置，官方图标随静态文件发布。
+从 `main` 构建整站。首页按屏幕比例选择蓝色轨道横版或竖版海报。首次开启三维时并行加载 P26–P27 主舰和档案室，页面显示总进度。进入档案室和返回主舰复用已加载的场景。P30 的预览资源仍单独维护。
+
+## 旅行专题与备案
+
+主舰、博客和旅行专题共用 `site.json` 中的 ICP 与公安联网备案。修改备案后执行完整的 `--mode shared` 发布。官方图标由 `content/public/images/filing/public-security.png` 同步至博客，所有页面都使用同一个站内地址。
+
+`scripts/assemble.py` 在每次组装时读取 `travel/hong-kong/index.html` 和 `travel/zhuji-pearls/index.html`，将博客生成的备案链接与 `travel/filing.css` 嵌入发布副本。原稿保留各自的图片、样式和交互。深港手记保留 `noindex,nofollow`，不加入导航或站点地图。此标记不能限制持有链接的访客访问。
+
+发布请使用整站 `dist-版本号/`。单独复制专题原稿会遗漏备案栏，单独复制主舰或博客构建会遗漏专题。组装阶段核对各页面页脚的编号、查询地址与图标，打包阶段再次检查两条专题路径。对应测试可用 `python -m unittest discover -s scripts/tests -p test_travel_release.py` 运行。
 
 站点部署与回滚步骤见 [部署与更新说明](deployment/部署与更新说明.txt)。10 月的慢速加载修复仍有独立的 [发布说明](发布更新-三维加载修复-20261028.txt) 和 [验证记录](验证记录-三维加载修复-20261028.json)。
 
@@ -19,6 +27,7 @@ kuhai 的个人网站源码：主舰提供按需开启的三维入口，档案�
 | `blog/` | 完整 Shirone 博客源码、测试、主题文档与许可证 |
 | `ship/` | 独立主舰网页源码、相机与加载逻辑、固定网页资源 |
 | `content/` | 公开文章、图片、配置；正文入口为 `content/content/posts/` |
+| `travel/` | 独立旅行专题原稿及备案栏样式 |
 | `authoring/` | 写作指南和模板 |
 | `scripts/` | 写作预览、配置、核验、构建与本地发布打包工具 |
 | `deployment/` | 静态服务器配置模板、部署及回滚说明 |
@@ -64,6 +73,8 @@ python scripts/release.py --version my-release-01 --mode shared
 ```
 
 检查通过后，第二条命令重新构建主舰与博客并打包。已有版本目录不会被覆盖。输出位置、文件哈希、检查结果以命令生成的报告为准；打包不等于服务器上线或真实手机验收。服务器仅使用新部署包的 `dist/` 内容作为站点根目录，具体切换及回滚见 [部署与更新说明](deployment/部署与更新说明.txt)。
+
+若有旧站的本地组装记录及目录，可用 `--previous-assembly evidence/原组装记录.json` 保留已验证的旧版哈希资源。Pagefind 搜索分片可能含有原文，默认不保留。确认旧索引内容仍能公开后，可额外指定 `--retain-previous-search`，让已打开的旧页面继续使用原索引。搜索入口和新页面始终使用新构建。
 
 ## 三维资源范围
 

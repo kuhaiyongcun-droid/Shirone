@@ -3,6 +3,9 @@
   "scope": "Complete current blog authoring code, content, fixed P26-P27 web source and local release tools. Historical Blender authoring projects and one-off migrations are not needed to maintain the website.",
   "files": [
     "site.json",
+    "travel/hong-kong/index.html",
+    "travel/zhuji-pearls/index.html",
+    "travel/filing.css",
     "toolchain-local.example.json",
     "开发与发布说明-v2.txt",
     "authoring/写作指南.txt",

@@ -144,7 +144,7 @@ a { color: inherit; }
 body[data-interactive="false"] #viewport { pointer-events: none; touch-action: auto; cursor: default; }
 body[data-interactive="true"] #viewport { pointer-events: none; touch-action: auto; }
 #experience { min-height: 620px; }
-.legal-footer { min-height: 72px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px 22px; padding: 16px 24px; color: var(--on-surface-variant); font-size: .72rem; border-top: 1px solid var(--outline-variant); }
+.legal-footer { min-height: 72px; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px 22px; padding: 16px 24px max(16px, env(safe-area-inset-bottom)); color: var(--on-surface-variant); font-size: 1rem; border-top: 1px solid var(--outline-variant); }
 .legal-footer a { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; text-underline-offset: 4px; }
 .legal-footer img { width: 20px; height: 20px; object-fit: contain; }
 .no-script { top: auto; bottom: 12px; left: 4.5%; width: auto; max-width: 90%; font-size: .72rem; color: var(--on-surface-variant); background: var(--text-backplate); text-align: left; }
@@ -162,7 +162,8 @@ body[data-interactive="true"] #viewport { pointer-events: none; touch-action: au
   #hint { max-width: none; margin-top: 14px; }
   h1 { font-size: clamp(1.9rem, 8.7vw, 2.7rem); letter-spacing: .06em; }
   #description { max-width: 27em; }
-  .legal-footer { justify-content: flex-start; gap: 4px 18px; }
+  .legal-footer { gap: 0 18px; }
+  .legal-footer a[target="_blank"] { flex-basis: 100%; justify-content: center; }
 }
 @media(max-height: 500px) and (min-width: 651px) {
   #experience { min-height: 480px; }
@@ -189,5 +190,22 @@ body[data-framing="presentation"] .poster {
 @media(max-height: 500px) and (min-width: 651px) {
   body[data-framing="presentation"] #experience { min-height: 350px; }
   body[data-framing="presentation"] .footer { bottom: max(18px, env(safe-area-inset-bottom)); gap: 22px; }
+}
+
+body[data-orbit-hero="true"] .poster {
+  inset: 0;
+  height: 100%;
+  object-fit: cover;
+  object-position: 84% 48%;
+}
+body[data-orbit-hero="true"] .vignette {
+  background: linear-gradient(180deg, #02060bd9, #02060b30 18%, transparent 34%, transparent 59%, #02060b3b 71%, #02060bf5 100%);
+}
+body[data-orbit-hero="true"] .masthead::before,
+body[data-orbit-hero="true"] .intro::before,
+body[data-orbit-hero="true"] .journey::before,
+body[data-orbit-hero="true"] #reference-note { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  body[data-orbit-hero="true"] .poster { object-position: 50% 43%; }
 }
 

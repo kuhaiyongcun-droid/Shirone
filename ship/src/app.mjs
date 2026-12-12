@@ -76,11 +76,17 @@ function configureControls() {
 function updatePoster() {
   const room = state.mode === 'archive', settings = reviewSettings();
   const row = runtime?.references.frames.find(row => row.scope === (room ? 'archive' : 'exterior') && row.view_id === settings.view && row.light === settings.lighting);
-  // Every URI below is bound to verified build inputs; no model is fetched for the poster.
-  const uri = row?.asset.uri || site.posters[room ? 'archive' : 'ship'];
-  if ($('poster').getAttribute('src') !== uri) $('poster').src = uri;
-  $('poster').hidden = !!viewer && !staticMode;
-  $('reference-note').hidden = $('poster').hidden;
+  const selectedView = settings.view || params.get('view') || site.orbit?.view;
+  const showOrbit = !!site.orbit && !room && !settings.matched && settings.lighting === 'space' && selectedView === site.orbit.view;
+  const poster = $('poster'), portrait = $('portrait-poster');
+  const media = showOrbit ? site.orbit.media : 'not all';
+  const uri = showOrbit ? site.orbit.wide : (row?.asset.uri || site.posters[room ? 'archive' : 'ship']);
+  if (portrait && portrait.media !== media) portrait.media = media;
+  if (poster.getAttribute('src') !== uri) poster.src = uri;
+  poster.alt = showOrbit ? site.orbit.alt[language] : t(room ? 'RoomAlt' : 'PosterAlt');
+  poster.hidden = !!viewer && !staticMode;
+  document.body.dataset.orbitHero = String(showOrbit && !poster.hidden);
+  $('reference-note').hidden = poster.hidden || showOrbit;
 }
 let lastLayout='';
 function updatePresentationLayout(){
@@ -122,7 +128,6 @@ function updateUI() {
   if(interactive && room) $('hint').textContent = $('matched-frame').checked
     ? (language === 'en' ? 'Reference view · Camera locked' : '参考视角 · 相机已固定')
     : (language === 'en' ? 'Small view adjustments · Reset view to return' : '可小幅调整视角 · 点击推荐视角恢复');
-  $('poster').alt = t(room ? 'RoomAlt' : 'PosterAlt');
   hotspot.setAttribute('aria-expanded', String(cutawayOpen(state)));
   if (room || !interactive) hotspot.hidden = true;
   document.title = t(room ? 'Archive' : 'Title') + ' · ' + site.author;
